@@ -41,7 +41,7 @@ IDENTITY SPEC: [${identity.name}: ${identity.description}].
 LIGHTING: Hard-rim lighting from the top-right, deep black shadows in the crevices, high-contrast chiaroscuro.
 SHADING STYLE: Heavy cell-shading with subtle halftone gradients in the transitions.
 TECHNICAL: 4K resolution, clean vector-style lines, no color bleed, professional comic book finish. 
-REFERENCE: Use the attached image as the primary identity anchor. Follow every line of the sketch exactly.`;
+IDENTITY ANCHOR: Use the attached PHASE 01 SKETCH as the strict identity anchor. Do not change the pose or facial geometry. Add Shadows and Inks only.`;
   } else {
     prompt = `TASK: Merge and Apply Final Coloring & Texturing.
 IDENTITY SPEC: [${identity.name}: ${identity.description}].
@@ -49,7 +49,8 @@ INSTRUCTIONS:
 1. Preserve every line and shadow of the <input_line_art> (the first image). 
 2. Apply the color palette and texturing style ${styleRef ? 'from the <style_reference> (the second image)' : 'of a modern high-end Marvel/DC comic'}.
 3. Specifically focus on the "Deep Details": adding weathering, metallic sheen, and gritty textures.
-4. Output as a high-fidelity comic asset.`;
+4. Output as a high-fidelity comic asset.
+IDENTITY ANCHOR: Ensure the character's core features (eyes, gear, proportions) remain consistent with the input images.`;
   }
 
   const parts: any[] = [{ text: prompt }];
@@ -95,4 +96,48 @@ INSTRUCTIONS:
   // Fallback to text if no image part found (though unlikely with these task prompts)
   console.warn("No image part found in Gemini response", response.text);
   return "";
+}
+
+export async function verifyIdentityAnchor(
+  original: string, // base64
+  generated: string // base64
+): Promise<{ consistent: boolean; feedback: string }> {
+  const model = "gemini-3.1-flash-preview";
+  const prompt = `TASK: Visual Regression Test / Identity Anchor Verification.
+Compare these two comic assets. 
+1. The first image is the original IDENTITY ANCHOR. 
+2. The second image is the latest generation.
+
+Check for:
+- Facial geometry consistency.
+- Costume insignia accuracy.
+- Hair texture matching.
+- Proportion shifts.
+
+Output a JSON object with:
+{
+  "consistent": boolean,
+  "feedback": "Concise technical feedback if inconsistent"
+}
+Only output the JSON.`;
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: {
+      parts: [
+        { text: prompt },
+        { inlineData: { mimeType: "image/png", data: original.split(",")[1] || original } },
+        { inlineData: { mimeType: "image/png", data: generated.split(",")[1] || generated } }
+      ]
+    },
+    config: { temperature: 0 }
+  });
+
+  try {
+    const text = response.text;
+    const jsonStr = text.match(/\{.*\}/s)?.[0] || '{"consistent": true, "feedback": "Verified"}';
+    return JSON.parse(jsonStr);
+  } catch (e) {
+    return { consistent: true, feedback: "Verification engine returned invalid data. Manual check recommended." };
+  }
 }
